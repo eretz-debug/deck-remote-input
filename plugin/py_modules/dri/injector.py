@@ -217,7 +217,8 @@ class Injector:
 
     # ----------------------------------------------------------------- main
     def inject(self, text, method="xtest", open_chat=True, send=True,
-               open_delay_ms=150, send_delay_ms=100, restore_clipboard=True):
+               open_delay_ms=150, send_delay_ms=100, restore_clipboard=True,
+               close_after_send=False, close_delay_ms=150):
         text = normalize_text(text)
         if not self._lock.acquire(timeout=10):
             raise InjectionError("busy", "이전 입력이 아직 처리 중입니다.")
@@ -238,6 +239,9 @@ class Injector:
             steps.append("paste")
             if send:
                 steps += [f"sleep:{int(send_delay_ms)}", "enter"]
+                if close_after_send:
+                    # Only after a send: Esc on a closed chat box would open the game menu.
+                    steps += [f"sleep:{int(close_delay_ms)}", "esc"]
             try:
                 if method == "ydotool":
                     self._ydotool(steps)
@@ -252,8 +256,8 @@ class Injector:
                             self._clip(xclip, env, ident, "-in", previous)
                     except Exception:
                         logger.warning("Could not restore previous clipboard text")
-            logger.info("Injected text: chars=%d method=%s open=%s send=%s",
-                        len(text), method, open_chat, send)
+            logger.info("Injected text: chars=%d method=%s open=%s send=%s close=%s",
+                        len(text), method, open_chat, send, bool(send and close_after_send))
             return len(text)
         finally:
             self._lock.release()

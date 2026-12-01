@@ -24,6 +24,8 @@ type Settings = {
   auto_send: boolean;
   open_delay_ms: number;
   send_delay_ms: number;
+  close_after_send: boolean;
+  close_delay_ms: number;
   restore_clipboard: boolean;
 };
 
@@ -180,6 +182,14 @@ function Content() {
           />
         </PanelSectionRow>
         <PanelSectionRow>
+          <ToggleField
+            label="전송 후 채팅창 닫기"
+            description="바로 전송 뒤 Esc를 눌러 입력창 포커스를 없앱니다"
+            checked={s.close_after_send}
+            onChange={(v) => update("close_after_send", v)}
+          />
+        </PanelSectionRow>
+        <PanelSectionRow>
           <SliderField
             label="채팅창 열기 후 대기"
             value={s.open_delay_ms}
@@ -203,6 +213,20 @@ function Content() {
             onChange={(v) => update("send_delay_ms", v)}
           />
         </PanelSectionRow>
+        {s.close_after_send && (
+          <PanelSectionRow>
+            <SliderField
+              label="전송 후 닫기 전 대기"
+              value={s.close_delay_ms}
+              min={0}
+              max={1000}
+              step={50}
+              showValue
+              valueSuffix="ms"
+              onChange={(v) => update("close_delay_ms", v)}
+            />
+          </PanelSectionRow>
+        )}
       </PanelSection>
 
       <PanelSection title="도구">

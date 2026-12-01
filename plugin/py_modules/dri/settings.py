@@ -15,9 +15,11 @@ DEFAULTS = {
     "auto_send": True,          # press Enter after pasting (app may override)
     "open_delay_ms": 150,
     "send_delay_ms": 100,
+    "close_after_send": False,  # press Esc after sending (chat box stays open in some UIs)
+    "close_delay_ms": 150,
     "restore_clipboard": True,
 }
-LIMITS = {"port": (1024, 65535), "open_delay_ms": (0, 2000), "send_delay_ms": (0, 2000)}
+LIMITS = {"port": (1024, 65535), "open_delay_ms": (0, 2000), "send_delay_ms": (0, 2000), "close_delay_ms": (0, 2000)}
 
 
 def new_token(length=8):
