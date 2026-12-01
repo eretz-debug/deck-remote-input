@@ -56,10 +56,14 @@ object DeckClient {
         }
     }
 
-    private fun networkMessage(e: IOException): String = when (e) {
-        is SocketTimeoutException -> "응답이 없어요. 같은 Wi-Fi인지, 플러그인이 켜져 있는지 확인하세요"
-        is ConnectException -> "스팀덱에 연결할 수 없어요. 주소와 포트를 확인하세요"
-        else -> "네트워크 오류: ${e.javaClass.simpleName}"
+    private fun networkMessage(e: IOException): String {
+        // Include the OS error (ECONNREFUSED, EHOSTUNREACH, EPERM...) so a failure can be diagnosed.
+        val detail = Regex("E[A-Z]{3,}").find(e.message.orEmpty())?.value ?: e.javaClass.simpleName
+        return when (e) {
+            is SocketTimeoutException -> "응답이 없어요 ($detail). 같은 Wi-Fi인지 확인하세요"
+            is ConnectException -> "스팀덱에 연결할 수 없어요 ($detail)"
+            else -> "네트워크 오류 ($detail)"
+        }
     }
 
     private fun request(c: Connection, method: String, path: String, body: JSONObject?, timeoutMs: Int): Pair<Int, JSONObject> {
