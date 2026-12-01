@@ -231,7 +231,8 @@ ask_result() {
   say "    2) 글자가 들어갔지만 한글이 깨짐/네모"
   say "    3) 채팅창만 열리고 글자는 없음"
   say "    4) 아무 변화 없음"
-  read -r -p "  > " ans
+  say "  (숫자 키 하나만 누르면 됩니다. Enter 불필요)"
+  read -r -n 1 -p "  > " ans < /dev/tty; echo
   RESULT="$ans"
 }
 
@@ -253,7 +254,7 @@ run_method() {   # $1 = xtest|ydotool
   hr; say "3-$label) $label 방식으로 입력"; hr
   say "  덱에서 WoW 화면을 띄우고, 채팅 입력창이 '닫힌' 상태로 두세요."
   [ "$OPEN_CHAT" = 0 ] && say "  (--no-open: 채팅 입력창을 직접 열어 두세요)"
-  read -r -p "  준비되면 여기서 Enter를 누르세요 " _
+  read -r -p "  준비되면 여기서 Enter를 누르세요 " _ < /dev/tty
   for i in $(seq "$DELAY" -1 1); do printf '  %s...\r' "$i"; sleep 1; done; printf '            \r\n'
 
   if [ -n "$PY" ]; then info "입력 직전 포커스 창: $("$PY" -I "$WORK/xtest.py" focus 2>/dev/null || echo '확인 불가')"; fi
@@ -275,7 +276,7 @@ run_method() {   # $1 = xtest|ydotool
     *) note "$label: 응답 '$RESULT'" ;;
   esac
   if [ "$RESULT" = 1 ] || [ "$RESULT" = 2 ] || [ "$RESULT" = 3 ]; then
-    read -r -p "  채팅창을 Esc로 비우고 닫을까요? [Y/n] " yn
+    read -r -n 1 -p "  채팅창을 Esc로 비우고 닫을까요? [Y/n] " yn < /dev/tty; echo
     if [ "${yn:-Y}" != n ] && [ "${yn:-Y}" != N ]; then
       $key esc && info "Esc 전송 (닫히지 않았다면 덱에서 직접 지우고 닫아 주세요)"
     fi
