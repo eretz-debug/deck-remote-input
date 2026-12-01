@@ -1,0 +1,11 @@
+{
+  "name": "Deck Remote Input",
+  "author": "eretz-debug",
+  "flags": ["root"],
+  "api_version": 1,
+  "publish": {
+    "tags": ["input", "keyboard", "chat", "korean"],
+    "description": "Type on your Android phone and paste the text (Korean included) into the focused game.",
+    "image": ""
+  }
+}

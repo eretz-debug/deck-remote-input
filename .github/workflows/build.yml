@@ -1,0 +1,81 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  plugin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: plugin/package-lock.json
+      - name: Build frontend
+        working-directory: plugin
+        run: |
+          npm ci
+          npm run typecheck
+          npm run build
+      - name: Check Python backend
+        run: python3 -m py_compile plugin/main.py plugin/py_modules/dri/*.py
+      - name: Fetch xclip / ydotool
+        run: bash plugin/scripts/fetch-binaries.sh plugin/bin
+      - name: Package
+        run: bash plugin/scripts/package.sh "$GITHUB_WORKSPACE/out"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plugin
+          path: out/DeckRemoteInput.zip
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+      - name: Build APK
+        run: gradle -p android assembleRelease --no-daemon --stacktrace
+      - name: Rename APK
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/apk/release/app-release.apk out/DeckRemoteInput.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: out/DeckRemoteInput.apk
+
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [plugin, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish "latest" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh release delete latest --cleanup-tag -y -R "$REPO" || true
+          gh release create latest dist/DeckRemoteInput.zip dist/DeckRemoteInput.apk \
+            -R "$REPO" --target "$GITHUB_SHA" --latest \
+            --title "최신 빌드 (${GITHUB_SHA::7})" \
+            --notes "main 브랜치의 최신 자동 빌드입니다.
+          - 스팀덱: Decky 설정 → 'URL에서 플러그인 설치' → https://github.com/$REPO/releases/download/latest/DeckRemoteInput.zip
+          - 폰: DeckRemoteInput.apk 다운로드 후 설치"
