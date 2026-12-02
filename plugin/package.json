@@ -1,6 +1,6 @@
 {
   "name": "deck-remote-input",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Send text from an Android phone into Steam Deck games",
   "type": "module",
   "scripts": {

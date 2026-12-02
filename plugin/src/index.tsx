@@ -42,10 +42,49 @@ type State = {
 
 type Result = { ok: boolean; error?: string; token?: string };
 
+type UpdateInfo = {
+  ok: boolean;
+  error?: string;
+  current: string;
+  version?: string;
+  sha256?: string;
+  zip?: string;
+  commit?: string;
+  update_available?: boolean;
+};
+
+const PLUGIN_NAME = "Deck Remote Input";
+
 const getState = callable<[], State>("get_state");
 const setSetting = callable<[key: string, value: unknown], Result>("set_setting");
 const regenerateToken = callable<[], Result>("regenerate_token");
 const testInject = callable<[delaySeconds: number], Result>("test_inject");
+const checkUpdate = callable<[force: boolean], UpdateInfo>("check_update");
+
+type DeckyLoaderBackend = { call?: (route: string, ...args: unknown[]) => Promise<unknown> };
+
+/** Ask Decky's own installer to update this plugin (it shows a confirmation prompt and checks the hash). */
+async function installUpdate(info: UpdateInfo): Promise<string | null> {
+  const backend = (window as unknown as { DeckyBackend?: DeckyLoaderBackend }).DeckyBackend;
+  if (typeof backend?.call !== "function") return "이 Decky 버전에서는 자동 설치를 쓸 수 없어요. URL로 다시 설치해 주세요.";
+  if (!info.zip || !info.version || !info.sha256) return "업데이트 정보가 부족해요.";
+  try {
+    // install_plugin(artifact, name, version, hash, install_type); 2 = update
+    await backend.call("utilities/install_plugin", info.zip, PLUGIN_NAME, info.version, info.sha256, 2);
+  } catch (e) {
+    return `설치 요청 실패: ${String(e)}`;
+  }
+  // The open panel belongs to the old version; leave it so the new one loads cleanly.
+  try {
+    const state = (window as unknown as {
+      DeckyPluginLoader?: { deckyState?: { publicState?: () => { activePlugin?: { name?: string } | null }; closeActivePlugin?: () => void } };
+    }).DeckyPluginLoader?.deckyState;
+    if (state?.publicState?.().activePlugin?.name === PLUGIN_NAME) state.closeActivePlugin?.();
+  } catch {
+    /* optional */
+  }
+  return null;
+}
 
 function qrDataUrl(text: string): string {
   const qr = qrcode(0, "M");
@@ -84,6 +123,18 @@ function lastText(last: State["last"]): string {
 function Content() {
   const [state, setState] = useState<State | null>(null);
   const [busy, setBusy] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
+  const [checking, setChecking] = useState(false);
+
+  const runCheck = async (force: boolean) => {
+    setChecking(true);
+    try {
+      setUpdateInfo(await checkUpdate(force));
+    } catch (e) {
+      setUpdateInfo({ ok: false, error: String(e), current: state?.version ?? "?" });
+    }
+    setChecking(false);
+  };
 
   const refresh = async () => {
     try {
@@ -95,6 +146,7 @@ function Content() {
 
   useEffect(() => {
     void refresh();
+    void runCheck(false);
     const timer = setInterval(refresh, 2000);
     return () => clearInterval(timer);
   }, []);
@@ -108,7 +160,9 @@ function Content() {
   if (!state) {
     return (
       <PanelSection>
-        <PanelSectionRow>불러오는 중…</PanelSectionRow>
+        <PanelSectionRow>
+          <Field focusable highlightOnFocus label="불러오는 중…" />
+        </PanelSectionRow>
       </PanelSection>
     );
   }
@@ -124,15 +178,15 @@ function Content() {
           <ToggleField label="사용" checked={s.enabled} onChange={(v) => update("enabled", v)} />
         </PanelSectionRow>
         <PanelSectionRow>
-          <Field label="상태" description={state.server_error ?? undefined}>
+          <Field focusable highlightOnFocus label="상태" description={state.server_error ?? undefined}>
             {state.running ? "대기 중" : "꺼짐"}
           </Field>
         </PanelSectionRow>
         <PanelSectionRow>
-          <Field label="주소">{address}</Field>
+          <Field focusable highlightOnFocus label="주소">{address}</Field>
         </PanelSectionRow>
         <PanelSectionRow>
-          <Field label="연결 코드">
+          <Field focusable highlightOnFocus label="연결 코드">
             <span style={{ letterSpacing: "2px" }}>{s.token}</span>
           </Field>
         </PanelSectionRow>
@@ -142,11 +196,11 @@ function Content() {
           </ButtonItem>
         </PanelSectionRow>
         <PanelSectionRow>
-          <Field label="마지막 수신">{lastText(state.last)}</Field>
+          <Field focusable highlightOnFocus label="마지막 수신">{lastText(state.last)}</Field>
         </PanelSectionRow>
         {missing.length > 0 && (
           <PanelSectionRow>
-            <Field label="경고" description="Decktation 플러그인을 설치하거나 이 플러그인을 다시 설치하세요.">
+            <Field focusable highlightOnFocus label="경고" description="Decktation 플러그인을 설치하거나 이 플러그인을 다시 설치하세요.">
               {missing.join(", ")} 없음
             </Field>
           </PanelSectionRow>
@@ -260,8 +314,40 @@ function Content() {
             연결 코드 새로 만들기
           </ButtonItem>
         </PanelSectionRow>
+      </PanelSection>
+
+      <PanelSection title="업데이트">
         <PanelSectionRow>
-          <Field label="버전">{state.version}</Field>
+          <Field focusable highlightOnFocus label="설치된 버전">{state.version}</Field>
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <Field
+            focusable
+            highlightOnFocus
+            label="최신 버전"
+            description={updateInfo && !updateInfo.ok ? updateInfo.error : undefined}
+          >
+            {checking ? "확인 중…" : updateInfo?.ok ? updateInfo.version : "-"}
+          </Field>
+        </PanelSectionRow>
+        {updateInfo?.ok && updateInfo.update_available ? (
+          <PanelSectionRow>
+            <ButtonItem
+              layout="below"
+              description="Decky 설치 확인 창이 뜨면 설치를 누르세요. 설정과 연결 코드는 유지됩니다."
+              onClick={async () => {
+                const error = await installUpdate(updateInfo);
+                toaster.toast({ title: PLUGIN_NAME, body: error ?? `v${updateInfo.version} 설치를 요청했어요` });
+              }}
+            >
+              v{updateInfo.version}(으)로 업데이트
+            </ButtonItem>
+          </PanelSectionRow>
+        ) : null}
+        <PanelSectionRow>
+          <ButtonItem layout="below" disabled={checking} onClick={() => runCheck(true)}>
+            {updateInfo?.ok && !updateInfo.update_available ? "최신 버전이에요 · 다시 확인" : "업데이트 확인"}
+          </ButtonItem>
         </PanelSectionRow>
       </PanelSection>
     </>
@@ -269,7 +355,7 @@ function Content() {
 }
 
 export default definePlugin(() => ({
-  name: "Deck Remote Input",
+  name: PLUGIN_NAME,
   titleView: <div className={staticClasses.Title}>Deck Remote Input</div>,
   content: <Content />,
   icon: <FaMobileAlt />,

@@ -13,6 +13,7 @@ import decky
 PLUGIN_DIR = decky.DECKY_PLUGIN_DIR
 sys.path.insert(0, os.path.join(PLUGIN_DIR, "py_modules"))
 
+from dri import updater  # noqa: E402
 from dri.injector import Injector, InjectionError  # noqa: E402
 from dri.server import RemoteServer  # noqa: E402
 from dri.settings import Settings, local_ipv4_addresses  # noqa: E402
@@ -92,6 +93,15 @@ class Plugin:
         if key == "method" and value != "ydotool":
             Plugin.injector.stop_ydotoold()
         return {"ok": True}
+
+    async def check_update(self, force=False):
+        try:
+            result = await asyncio.get_running_loop().run_in_executor(
+                None, updater.check, _version(), bool(force))
+            return {"ok": True, **result}
+        except updater.UpdateError as exc:
+            decky.logger.warning("Update check failed: %s", exc)
+            return {"ok": False, "error": str(exc), "current": _version()}
 
     async def regenerate_token(self):
         return {"ok": True, "token": Plugin.settings.regenerate_token()}

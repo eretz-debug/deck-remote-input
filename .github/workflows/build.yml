@@ -29,12 +29,26 @@ jobs:
         run: python3 -m py_compile plugin/main.py plugin/py_modules/dri/*.py
       - name: Fetch xclip / ydotool
         run: bash plugin/scripts/fetch-binaries.sh plugin/bin
+      - name: Set build version (major.minor from package.json, patch = run number)
+        working-directory: plugin
+        run: |
+          VERSION="$(node -p "require('./package.json').version.split('.').slice(0,2).join('.')").${GITHUB_RUN_NUMBER}"
+          npm pkg set version="$VERSION"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
       - name: Package
         run: bash plugin/scripts/package.sh "$GITHUB_WORKSPACE/out"
+      - name: Write version.json (read by the in-plugin updater)
+        run: |
+          SHA="$(sha256sum out/DeckRemoteInput.zip | cut -d' ' -f1)"
+          printf '{"version":"%s","sha256":"%s","zip":"https://github.com/%s/releases/download/latest/DeckRemoteInput.zip","commit":"%s"}\n' \
+            "$VERSION" "$SHA" "$GITHUB_REPOSITORY" "$GITHUB_SHA" > out/version.json
+          cat out/version.json
       - uses: actions/upload-artifact@v4
         with:
           name: plugin
-          path: out/DeckRemoteInput.zip
+          path: |
+            out/DeckRemoteInput.zip
+            out/version.json
 
   android:
     runs-on: ubuntu-latest
@@ -73,9 +87,10 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           gh release delete latest --cleanup-tag -y -R "$REPO" || true
-          gh release create latest dist/DeckRemoteInput.zip dist/DeckRemoteInput.apk \
+          VERSION="$(python3 -c 'import json;print(json.load(open("dist/version.json"))["version"])')"
+          gh release create latest dist/DeckRemoteInput.zip dist/version.json dist/DeckRemoteInput.apk \
             -R "$REPO" --target "$GITHUB_SHA" --latest \
-            --title "최신 빌드 (${GITHUB_SHA::7})" \
+            --title "최신 빌드 v$VERSION (${GITHUB_SHA::7})" \
             --notes "main 브랜치의 최신 자동 빌드입니다.
           - 스팀덱: Decky 설정 → 'URL에서 플러그인 설치' → https://github.com/$REPO/releases/download/latest/DeckRemoteInput.zip
           - 폰: DeckRemoteInput.apk 다운로드 후 설치"
