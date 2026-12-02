@@ -65,6 +65,14 @@ class Settings:
             self.data[key] = value
         self.save()
 
+    def reset(self):
+        """Restore defaults but keep the pairing token so the phone stays connected."""
+        with self._lock:
+            token = self.data["token"]
+            self.data = dict(DEFAULTS)
+            self.data["token"] = token
+        self.save()
+
     def regenerate_token(self):
         with self._lock:
             self.data["token"] = new_token()

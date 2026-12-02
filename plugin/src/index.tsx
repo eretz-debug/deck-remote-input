@@ -1,5 +1,6 @@
 import {
   ButtonItem,
+  ConfirmModal,
   DropdownItem,
   Field,
   ModalRoot,
@@ -58,6 +59,7 @@ const PLUGIN_NAME = "Deck Remote Input";
 const getState = callable<[], State>("get_state");
 const setSetting = callable<[key: string, value: unknown], Result>("set_setting");
 const regenerateToken = callable<[], Result>("regenerate_token");
+const resetSettings = callable<[], Result>("reset_settings");
 const testInject = callable<[delaySeconds: number], Result>("test_inject");
 const checkUpdate = callable<[force: boolean], UpdateInfo>("check_update");
 
@@ -312,6 +314,29 @@ function Content() {
             }}
           >
             연결 코드 새로 만들기
+          </ButtonItem>
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ButtonItem
+            layout="below"
+            description="입력 방식·대기 시간 등 모든 설정을 처음 값으로 돌립니다. 연결 코드는 유지됩니다."
+            onClick={() =>
+              showModal(
+                <ConfirmModal
+                  strTitle="설정 초기화"
+                  strDescription="모든 설정을 기본값으로 되돌릴까요? 연결 코드는 그대로 유지되어 폰을 다시 연결할 필요가 없습니다."
+                  strOKButtonText="초기화"
+                  strCancelButtonText="취소"
+                  onOK={async () => {
+                    const result = await resetSettings();
+                    toaster.toast({ title: PLUGIN_NAME, body: result.ok ? "설정을 기본값으로 되돌렸어요" : `실패: ${result.error}` });
+                    await refresh();
+                  }}
+                />,
+              )
+            }
+          >
+            설정 초기화
           </ButtonItem>
         </PanelSectionRow>
       </PanelSection>

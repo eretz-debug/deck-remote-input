@@ -1,60 +1,105 @@
-# deck-remote-input
+# Deck Remote Input
 
-안드로이드 폰에서 입력한 텍스트(한글 포함)를 Steam Deck 게이밍 모드의 게임(WoW 등) 채팅으로 보내는 프로젝트입니다.
-폰 앱이 같은 Wi-Fi의 스팀덱으로 텍스트를 보내면, Decky 플러그인이 클립보드 + Ctrl+V로 게임에 붙여넣습니다.
+안드로이드 폰에서 입력한 텍스트를 **Steam Deck 게이밍 모드의 게임 채팅창**(WoW 등)으로 보내는 도구입니다.
+Steam Deck 가상 키보드로는 한글이 깨지는 문제를, 폰의 한글 키보드로 입력해서 해결합니다.
 
-- `plugin/` — Decky Loader 플러그인 (텍스트 수신 → 붙여넣기)
-- `android/` — 안드로이드 앱 "Deck 입력" (채널 선택, 프리셋, 최근 기록)
-- `tools/probe.sh` — 0단계 검증 스크립트
+```
+[폰 앱 "Deck 입력"] ── 같은 Wi-Fi ──▶ [Decky 플러그인] ── 클립보드 + Ctrl+V ──▶ [게임 채팅창]
+```
 
-클립보드 붙여넣기 방식은 [Decktation](https://github.com/silverfoxy/decktation) (MIT)을 참고했습니다.
+- `plugin/` — Steam Deck용 Decky Loader 플러그인 (텍스트 수신 → 게임에 붙여넣기)
+- `android/` — 안드로이드 앱 "Deck 입력"
 
 ## 설치
 
 빌드 파일은 [Releases의 `latest`](https://github.com/eretz-debug/deck-remote-input/releases/tag/latest)에 자동으로 올라갑니다.
 
-**스팀덱 플러그인**
-1. Decky 설정 → 개발자 모드 켜기 → **URL에서 플러그인 설치(Install Plugin from URL)**
-2. 주소 입력: `https://github.com/eretz-debug/deck-remote-input/releases/download/latest/DeckRemoteInput.zip`
-3. 빠른 메뉴(…) → **Deck Remote Input** → '사용' 켜기
+### Steam Deck 플러그인
 
-**폰 앱**
-1. 폰 브라우저로 Releases에서 `DeckRemoteInput.apk` 다운로드 → 설치 ("출처를 알 수 없는 앱" 허용)
-2. 앱 실행 → 연결 설정 → **QR 코드로 연결** → 스팀덱 빠른 메뉴의 **폰 연결 QR 보기** 스캔
+[Decky Loader](https://decky.xyz/)가 설치되어 있어야 합니다.
+
+1. 빠른 메뉴(…) → Decky ⚙️ 설정 → **개발자 모드** 켜기
+2. 개발자 → **URL에서 플러그인 설치(Install Plugin from URL)**
+3. 아래 주소 입력 후 설치
+
+   ```
+   https://github.com/eretz-debug/deck-remote-input/releases/download/latest/DeckRemoteInput.zip
+   ```
+
+4. 빠른 메뉴 → **Deck Remote Input** → '사용' 켜기, 상태가 **대기 중**인지 확인
+
+이후 업데이트는 플러그인 패널 아래쪽의 **업데이트** 버튼으로 할 수 있습니다.
+
+### 폰 앱
+
+1. 폰 브라우저로 Releases에서 `DeckRemoteInput.apk`를 받아 설치합니다 ("출처를 알 수 없는 앱" 허용).
+2. 앱 실행 → **QR 코드로 연결** → 스팀덱 빠른 메뉴의 **폰 연결 QR 보기**를 스캔합니다.
+3. 앱 상단에 초록색 **연결됨**이 표시되면 준비 완료입니다.
+
+폰과 스팀덱은 **같은 Wi-Fi(공유기)** 에 연결되어 있어야 합니다.
 
 ## 사용법
 
-- 채널(기본/일반/파티/길드/공격대/인스턴스/외치기/귓속말)을 고르고 입력 후 보내기
-- **바로 전송** 끄면 채팅창에 넣기만 하고 Enter는 누르지 않음
-- **프리셋**: 누르면 바로 전송, 길게 눌러 수정 · '편집'에서 삭제/순서 변경, '+ 추가'로 새 문구
-  - `/`로 시작하는 문구(예: `/readycheck`)는 채널 없이 그대로 전송
-- **최근 보낸 내용**: 누르면 입력창에 넣기, 길게 누르면 프리셋에 추가
-- 스팀덱 빠른 메뉴: 입력 방식 XTEST(권장)/ydotool(예비), 채팅창 자동 열기, 자동 전송, 대기 시간, **3초 뒤 테스트 입력**
+### 폰 앱
 
-## 터미널에서 직접 보내기 (테스트용)
+- **채널**: 고른 채널의 명령어를 문장 앞에 붙여서 보냅니다.
 
-```bash
-curl -H "Authorization: Bearer <연결 코드>" -H "Content-Type: application/json" \
-  -d '{"text":"/p 안녕하세요","send":false}' http://<스팀덱 IP>:8765/api/send
-```
+  | 채널 | 기본 | 일반 | 파티 | 길드 | 공격대 | 인스턴스 | 외치기 | 귓속말 |
+  |---|---|---|---|---|---|---|---|---|
+  | 명령어 | (없음) | `/s` | `/p` | `/g` | `/ra` | `/i` | `/y` | `/w 대상` |
 
-## 0단계: 한글 붙여넣기 검증 (`tools/probe.sh`)
+  `/`로 시작하는 문장(예: `/readycheck`)은 채널 명령어 없이 그대로 보냅니다.
+- **바로 전송**: 켜면 채팅창에 넣고 Enter까지 누릅니다. 끄면 채팅창에 넣기만 합니다.
+- **프리셋**: 누르면 바로 보냅니다. 길게 누르면 수정합니다. **편집**에서 삭제·순서 변경, **+ 추가**로 새 문구를 넣습니다.
+- **최근 보낸 내용**: 누르면 입력창에 다시 넣고, 길게 누르면 프리셋에 추가합니다.
+- 한 번에 최대 255자까지 보낼 수 있습니다 (WoW 채팅 제한).
 
-Steam Deck 게이밍 모드의 WoW 채팅창에 "클립보드 + Ctrl+V" 방식으로 한글이 들어가는지 확인합니다.
-메시지는 **전송하지 않고** 채팅창에 넣기만 합니다. Decktation 플러그인이 설치되어 있어야 합니다 (`xclip`, `ydotool`을 재사용).
+### Steam Deck 플러그인 (빠른 메뉴)
 
-1. 데스크톱 모드 Konsole에서 한 번만: `passwd` (deck 비밀번호 설정) → `sudo systemctl enable --now sshd` → `ip -4 addr show wlan0`으로 IP 확인
-2. 폰 Termux: `pkg install openssh` → `ssh deck@<덱 IP>`
-3. 덱을 게이밍 모드로 돌리고 WoW에 접속 (채팅 입력창은 닫힌 상태)
-4. SSH에서 실행:
+| 항목 | 설명 | 기본값 |
+|---|---|---|
+| 사용 | 폰에서 오는 텍스트 받기 | 켜짐 |
+| 폰 연결 QR 보기 | 앱에서 스캔할 QR 코드 (주소·포트·연결 코드) | |
+| 키 입력 | XTEST(권장) / ydotool(예비) | XTEST |
+| 채팅창 자동 열기 | 붙여넣기 전에 Enter | 켜짐 |
+| 자동 전송 | 붙여넣은 뒤 Enter (앱의 '바로 전송' 설정이 우선) | 켜짐 |
+| 전송 후 채팅창 닫기 | 바로 전송 뒤 Esc로 입력창 포커스 해제 | 꺼짐 |
+| 대기 시간 | 채팅창 열기 후 / 전송 전 / 닫기 전 대기 | 150 / 100 / 150ms |
+| 3초 뒤 테스트 입력 | 메뉴를 닫고 게임으로 돌아가면 테스트 문구를 채팅창에 넣음 (전송 안 함) | |
+| 연결 코드 새로 만들기 | 기존에 연결된 폰은 QR을 다시 스캔해야 함 | |
+| 설정 초기화 | 모든 설정을 기본값으로 (연결 코드는 유지) | |
+| 업데이트 | GitHub 최신 버전과 비교해서 업데이트 | |
 
-   ```bash
-   curl -fsSL https://raw.githubusercontent.com/eretz-debug/deck-remote-input/main/tools/probe.sh -o ~/probe.sh
-   bash ~/probe.sh
-   ```
+컨트롤러의 스틱·방향키로 패널을 이동하고 스크롤할 수 있습니다.
 
-   - A) XTEST 방식(sudo 불필요) → B) ydotool 방식(sudo 필요) 순서로 시험합니다.
-   - 각 단계 후 덱 화면을 보고 결과 번호(1~4)를 입력합니다.
-   - 마지막 "결과 요약"을 복사해서 공유해 주세요.
+## 문제 해결
 
-옵션: `bash ~/probe.sh xtest` / `ydotool` / `clip`, `--no-open`(채팅창을 직접 연 경우), `--delay 5`.
+- **앱에 "스팀덱에 연결할 수 없어요"가 표시될 때**
+  - 폰과 스팀덱이 같은 Wi-Fi에 있는지, 플러그인 상태가 **대기 중**인지 확인하세요.
+  - 같은 Wi-Fi인데도 연결이 안 되면 **공유기를 재부팅**해 보세요. 공유기가 일시적으로 기기 간 통신을 못 하는 경우가 있습니다.
+  - 급하면 폰만 2.4GHz Wi-Fi로 바꿔 보세요.
+  - 게스트 Wi-Fi나 공유기의 '무선 격리' 기능이 켜져 있으면 기기끼리 통신할 수 없습니다.
+- **전송 후에도 채팅창이 열려 있을 때**: 플러그인의 **전송 후 채팅창 닫기**를 켜세요. 반대로 Esc 때문에 게임 메뉴가 열리면 이 옵션을 끄세요.
+- **글자가 앞부분이 잘리거나 채팅창이 늦게 열릴 때**: **채팅창 열기 후 대기** 시간을 늘리세요.
+- **연결 코드가 맞지 않다고 나올 때**: 플러그인에서 연결 코드를 새로 만들었다면 앱에서 QR을 다시 스캔하세요.
+
+## 동작 방식
+
+1. 앱이 `http://<스팀덱 IP>:8765/api/send`로 텍스트를 보냅니다. 연결 코드로 인증하고, 같은 내부 네트워크에서 온 요청만 받습니다.
+2. 플러그인이 텍스트를 X11 클립보드에 넣고(`xclip`), Enter → Ctrl+V → Enter 키를 보냅니다(XTEST 또는 ydotool).
+3. 붙여넣은 뒤 원래 클립보드 내용을 되돌립니다. 보낸 텍스트는 로그에 남기지 않습니다.
+
+키 입력 대신 클립보드 붙여넣기를 쓰기 때문에 한글·이모지 등 모든 문자가 그대로 들어갑니다.
+
+## 빌드
+
+`main` 브랜치에 push하면 GitHub Actions가 플러그인 ZIP과 APK를 빌드해서 `latest` 릴리스에 올립니다.
+플러그인 버전은 `<package.json의 major.minor>.<빌드 번호>`로 자동 지정됩니다.
+
+APK는 업데이트 설치가 되도록 저장소의 고정 서명 키(`android/app/sideload.keystore`, 비밀번호 `android`)로 서명합니다.
+개인 설치용이며 스토어 배포용이 아닙니다.
+
+## 라이선스
+
+MIT. 클립보드 붙여넣기 방식은 [Decktation](https://github.com/silverfoxy/decktation)(MIT)을 참고했습니다.
+함께 배포되는 외부 구성 요소는 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)를 참고하세요.

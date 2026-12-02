@@ -103,6 +103,19 @@ class Plugin:
             decky.logger.warning("Update check failed: %s", exc)
             return {"ok": False, "error": str(exc), "current": _version()}
 
+    async def reset_settings(self):
+        before = Plugin.settings.get()
+        Plugin.settings.reset()
+        s = Plugin.settings.get()
+        if before["method"] == "ydotool" and s["method"] != "ydotool":
+            Plugin.injector.stop_ydotoold()
+        if not s["enabled"]:
+            Plugin.server.stop()
+        elif not Plugin.server.running or before["port"] != s["port"]:
+            if not Plugin.server.start(s["port"]):
+                return {"ok": False, "error": Plugin.server.error}
+        return {"ok": True}
+
     async def regenerate_token(self):
         return {"ok": True, "token": Plugin.settings.regenerate_token()}
 
