@@ -59,6 +59,11 @@ class Store(context: Context) {
             .putString("token", value.token.trim().uppercase())
             .apply()
 
+    /** true: open chat with Enter and add channel prefixes. false: paste into whatever field is focused. */
+    var chatMode: Boolean
+        get() = prefs.getBoolean("chat_mode", true)
+        set(value) = prefs.edit().putBoolean("chat_mode", value).apply()
+
     var sendNow: Boolean
         get() = prefs.getBoolean("send_now", true)
         set(value) = prefs.edit().putBoolean("send_now", value).apply()

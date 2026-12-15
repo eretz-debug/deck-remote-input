@@ -41,9 +41,14 @@ object DeckClient {
         }
     }
 
-    suspend fun send(c: Connection, text: String, sendNow: Boolean): Result = withContext(Dispatchers.IO) {
+    /**
+     * @param chatMode true: the plugin opens chat (Enter) first and may close it (Esc) after sending,
+     *                 per its own settings. false: paste into the focused field only — no Enter before, no Esc after.
+     */
+    suspend fun send(c: Connection, text: String, sendNow: Boolean, chatMode: Boolean = true): Result = withContext(Dispatchers.IO) {
         if (!c.isComplete) return@withContext Result.Fail("먼저 스팀덱과 연결하세요")
         val payload = JSONObject().put("text", text).put("send", sendNow)
+        if (!chatMode) payload.put("open", false).put("close", false)
         try {
             val (code, body) = request(c, "POST", "/api/send", payload, timeoutMs = 8000)
             if (code == 200 && body.optBoolean("ok")) {

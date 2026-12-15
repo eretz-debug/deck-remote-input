@@ -188,6 +188,7 @@ private fun MainScreen(
     var channel by remember { mutableStateOf(store.channel) }
     var whisperTarget by remember { mutableStateOf(store.whisperTarget) }
     var sendNow by remember { mutableStateOf(store.sendNow) }
+    var chatMode by remember { mutableStateOf(store.chatMode) }
     var presets by remember { mutableStateOf(store.presets) }
     var history by remember { mutableStateOf(store.history) }
     var sending by remember { mutableStateOf(false) }
@@ -200,7 +201,7 @@ private fun MainScreen(
     }
 
     fun deliver(raw: String, clearInput: Boolean) {
-        val message = composeMessage(raw, channel, whisperTarget)
+        val message = if (chatMode) composeMessage(raw, channel, whisperTarget) else raw.trim()
         if (message.isBlank() || sending) return
         if (message.length > DeckClient.MAX_CHARS) {
             scope.launch { snackbar.showSnackbar("${DeckClient.MAX_CHARS}자를 넘을 수 없어요") }
@@ -208,13 +209,19 @@ private fun MainScreen(
         }
         sending = true
         scope.launch {
-            when (val result = DeckClient.send(connection, message, sendNow)) {
+            when (val result = DeckClient.send(connection, message, sendNow, chatMode)) {
                 is DeckClient.Result.Ok -> {
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     if (clearInput) text = ""
                     history = (listOf(raw.trim()) + history.filter { it != raw.trim() }).take(Store.MAX_HISTORY)
                     store.history = history
-                    snackbar.showSnackbar(if (sendNow) "전송: $message" else "채팅창에 입력: $message")
+                    snackbar.showSnackbar(
+                        when {
+                            !chatMode -> if (sendNow) "입력 + Enter: $message" else "입력: $message"
+                            sendNow -> "전송: $message"
+                            else -> "채팅창에 입력: $message"
+                        },
+                    )
                 }
                 is DeckClient.Result.Fail -> snackbar.showSnackbar(result.message)
             }
@@ -249,8 +256,22 @@ private fun MainScreen(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // ---- Channel
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // ---- Chat mode
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("대화창에 입력하기", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        if (chatMode) "Enter로 채팅창을 열고 채널 명령어를 붙여 입력합니다"
+                        else "지금 선택된 입력칸(매크로·검색 등)에 그대로 붙여넣습니다",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = chatMode, onCheckedChange = { chatMode = it; store.chatMode = it })
+            }
+
+            // ---- Channel (chat mode only)
+            if (chatMode) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Channel.entries.forEach { c ->
                     FilterChip(
                         selected = channel == c,
@@ -259,7 +280,7 @@ private fun MainScreen(
                     )
                 }
             }
-            if (channel == Channel.WHISPER) {
+            if (chatMode && channel == Channel.WHISPER) {
                 OutlinedTextField(
                     value = whisperTarget,
                     onValueChange = { whisperTarget = it; store.whisperTarget = it },
@@ -276,10 +297,13 @@ private fun MainScreen(
                     onValueChange = { text = it.replace("\n", " ") },
                     placeholder = { Text("보낼 내용") },
                     supportingText = {
-                        val preview = composeMessage(text, channel, whisperTarget)
+                        val preview = if (chatMode) composeMessage(text, channel, whisperTarget) else text.trim()
                         Text(
-                            if (text.isBlank()) "${channel.prefix.ifBlank { "채널 없음" }}"
-                            else "${preview.length}/${DeckClient.MAX_CHARS} · $preview",
+                            when {
+                                text.isNotBlank() -> "${preview.length}/${DeckClient.MAX_CHARS} · $preview"
+                                !chatMode -> "입력칸에 그대로 붙여넣기"
+                                else -> channel.prefix.ifBlank { "채널 없음" }
+                            },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -300,9 +324,14 @@ private fun MainScreen(
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("바로 전송", style = MaterialTheme.typography.titleSmall)
+                    Text(if (chatMode) "바로 전송" else "붙여넣은 뒤 Enter", style = MaterialTheme.typography.titleSmall)
                     Text(
-                        if (sendNow) "채팅창에 넣고 Enter까지 누릅니다" else "채팅창에 넣기만 합니다 (직접 확인 후 전송)",
+                        when {
+                            !chatMode && sendNow -> "붙여넣고 Enter를 누릅니다 (검색 등)"
+                            !chatMode -> "붙여넣기만 합니다 (매크로 편집 등)"
+                            sendNow -> "채팅창에 넣고 Enter까지 누릅니다"
+                            else -> "채팅창에 넣기만 합니다 (직접 확인 후 전송)"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
