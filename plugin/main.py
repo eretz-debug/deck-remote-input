@@ -53,14 +53,14 @@ class Plugin:
 
     # ------------------------------------------------------------- helpers
     @staticmethod
-    def _inject(text, open_chat, send, close=None):
+    def _inject(text, open_chat, send, close=None, multiline=False):
         s = Plugin.settings.get()
         return Plugin.injector.inject(
             text, method=s["method"], open_chat=open_chat, send=send,
             open_delay_ms=s["open_delay_ms"], send_delay_ms=s["send_delay_ms"],
             restore_clipboard=s["restore_clipboard"],
             close_after_send=s["close_after_send"] if close is None else bool(close),
-            close_delay_ms=s["close_delay_ms"])
+            close_delay_ms=s["close_delay_ms"], multiline=multiline)
 
     # ------------------------------------------------------ frontend calls
     async def get_state(self):

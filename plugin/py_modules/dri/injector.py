@@ -26,6 +26,7 @@ import time
 logger = logging.getLogger("dri.injector")
 
 MAX_CHARS = 255  # WoW chat edit box limit
+MAX_MULTILINE_CHARS = 1000  # e.g. WoW macros (the game itself caps a macro at 255)
 YDOTOOL_SOCKET = "/tmp/dri-ydotool.sock"
 DECKTATION_BIN = "homebrew/plugins/decktation/bin"
 _TEXT_TARGETS = {b"UTF8_STRING", b"STRING", b"TEXT", b"text/plain", b"text/plain;charset=utf-8"}
@@ -43,15 +44,25 @@ class InjectionError(Exception):
         self.inserted = inserted
 
 
-def normalize_text(text):
-    """Return chat-safe single-line text or raise InjectionError."""
+def normalize_text(text, multiline=False):
+    """Return paste-ready text or raise InjectionError.
+
+    Chat (multiline=False): one line, newlines become spaces, max 255 chars.
+    Multiline (macro editor etc.): keeps line breaks, max MAX_MULTILINE_CHARS.
+    """
     if not isinstance(text, str):
         raise InjectionError("invalid_text", "텍스트가 없습니다.")
-    text = " ".join(text.replace("\r", "\n").split("\n")).strip()
-    if not text:
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    if multiline:
+        text = "\n".join(line.rstrip() for line in text.split("\n")).strip("\n")
+        limit = MAX_MULTILINE_CHARS
+    else:
+        text = " ".join(text.split("\n")).strip()
+        limit = MAX_CHARS
+    if not text.strip():
         raise InjectionError("invalid_text", "빈 텍스트입니다.")
-    if len(text) > MAX_CHARS:
-        raise InjectionError("too_long", f"{MAX_CHARS}자를 넘을 수 없습니다.")
+    if len(text) > limit:
+        raise InjectionError("too_long", f"{limit}자를 넘을 수 없습니다.")
     return text
 
 
@@ -218,8 +229,8 @@ class Injector:
     # ----------------------------------------------------------------- main
     def inject(self, text, method="xtest", open_chat=True, send=True,
                open_delay_ms=150, send_delay_ms=100, restore_clipboard=True,
-               close_after_send=False, close_delay_ms=150):
-        text = normalize_text(text)
+               close_after_send=False, close_delay_ms=150, multiline=False):
+        text = normalize_text(text, multiline)
         if not self._lock.acquire(timeout=10):
             raise InjectionError("busy", "이전 입력이 아직 처리 중입니다.")
         try:
@@ -256,8 +267,8 @@ class Injector:
                             self._clip(xclip, env, ident, "-in", previous)
                     except Exception:
                         logger.warning("Could not restore previous clipboard text")
-            logger.info("Injected text: chars=%d method=%s open=%s send=%s close=%s",
-                        len(text), method, open_chat, send, bool(send and close_after_send))
+            logger.info("Injected text: chars=%d lines=%d method=%s open=%s send=%s close=%s",
+                        len(text), text.count("\n") + 1, method, open_chat, send, bool(send and close_after_send))
             return len(text)
         finally:
             self._lock.release()

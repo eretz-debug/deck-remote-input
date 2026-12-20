@@ -12,6 +12,10 @@ import java.net.URL
 /** Talks to the Deck Remote Input Decky plugin over the LAN. */
 object DeckClient {
     const val MAX_CHARS = 255
+    /** Limit when pasting into a focused field (macros, search); line breaks are kept there. */
+    const val MAX_MULTILINE_CHARS = 1000
+
+    fun maxChars(chatMode: Boolean) = if (chatMode) MAX_CHARS else MAX_MULTILINE_CHARS
 
     sealed interface Result {
         data class Ok(val chars: Int) : Result
@@ -43,12 +47,13 @@ object DeckClient {
 
     /**
      * @param chatMode true: the plugin opens chat (Enter) first and may close it (Esc) after sending,
-     *                 per its own settings. false: paste into the focused field only — no Enter before, no Esc after.
+     *                 per its own settings. false: paste into the focused field only — no Enter before, no Esc after,
+     *                 and line breaks are kept (multi-line macros).
      */
     suspend fun send(c: Connection, text: String, sendNow: Boolean, chatMode: Boolean = true): Result = withContext(Dispatchers.IO) {
         if (!c.isComplete) return@withContext Result.Fail("먼저 스팀덱과 연결하세요")
         val payload = JSONObject().put("text", text).put("send", sendNow)
-        if (!chatMode) payload.put("open", false).put("close", false)
+        if (!chatMode) payload.put("open", false).put("close", false).put("multiline", true)
         try {
             val (code, body) = request(c, "POST", "/api/send", payload, timeoutMs = 8000)
             if (code == 200 && body.optBoolean("ok")) {

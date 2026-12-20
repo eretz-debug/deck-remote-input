@@ -201,10 +201,11 @@ private fun MainScreen(
     }
 
     fun deliver(raw: String, clearInput: Boolean) {
-        val message = if (chatMode) composeMessage(raw, channel, whisperTarget) else raw.trim()
+        val message = if (chatMode) composeMessage(raw, channel, whisperTarget) else normalizeMultiline(raw)
         if (message.isBlank() || sending) return
-        if (message.length > DeckClient.MAX_CHARS) {
-            scope.launch { snackbar.showSnackbar("${DeckClient.MAX_CHARS}자를 넘을 수 없어요") }
+        val limit = DeckClient.maxChars(chatMode)
+        if (message.length > limit) {
+            scope.launch { snackbar.showSnackbar("${limit}자를 넘을 수 없어요") }
             return
         }
         sending = true
@@ -215,11 +216,12 @@ private fun MainScreen(
                     if (clearInput) text = ""
                     history = (listOf(raw.trim()) + history.filter { it != raw.trim() }).take(Store.MAX_HISTORY)
                     store.history = history
+                    val shown = summarize(message)
                     snackbar.showSnackbar(
                         when {
-                            !chatMode -> if (sendNow) "입력 + Enter: $message" else "입력: $message"
-                            sendNow -> "전송: $message"
-                            else -> "채팅창에 입력: $message"
+                            !chatMode -> if (sendNow) "입력 + Enter: $shown" else "입력: $shown"
+                            sendNow -> "전송: $shown"
+                            else -> "채팅창에 입력: $shown"
                         },
                     )
                 }
@@ -267,7 +269,11 @@ private fun MainScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Switch(checked = chatMode, onCheckedChange = { chatMode = it; store.chatMode = it })
+                Switch(checked = chatMode, onCheckedChange = {
+                    chatMode = it
+                    store.chatMode = it
+                    if (it) text = text.replace("\n", " ")  // chat is single-line
+                })
             }
 
             // ---- Channel (chat mode only)
@@ -294,23 +300,26 @@ private fun MainScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     value = text,
-                    onValueChange = { text = it.replace("\n", " ") },
-                    placeholder = { Text("보낼 내용") },
+                    onValueChange = { text = if (chatMode) it.replace("\n", " ") else it },
+                    placeholder = { Text(if (chatMode) "보낼 내용" else "보낼 내용 (줄바꿈 가능)") },
                     supportingText = {
-                        val preview = if (chatMode) composeMessage(text, channel, whisperTarget) else text.trim()
+                        val preview = if (chatMode) composeMessage(text, channel, whisperTarget) else normalizeMultiline(text)
+                        val limit = DeckClient.maxChars(chatMode)
                         Text(
                             when {
-                                text.isNotBlank() -> "${preview.length}/${DeckClient.MAX_CHARS} · $preview"
-                                !chatMode -> "입력칸에 그대로 붙여넣기"
-                                else -> channel.prefix.ifBlank { "채널 없음" }
+                                text.isBlank() && !chatMode -> "입력칸에 그대로 붙여넣기 · 줄바꿈 유지"
+                                text.isBlank() -> channel.prefix.ifBlank { "채널 없음" }
+                                chatMode -> "${preview.length}/$limit · $preview"
+                                else -> "${preview.length}/$limit · ${lineCount(preview)}줄"
                             },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = { deliver(text, clearInput = true) }),
-                    maxLines = 4,
+                    // Chat: the keyboard's Enter sends. Macro/search mode: Enter inserts a line break.
+                    keyboardOptions = if (chatMode) KeyboardOptions(imeAction = ImeAction.Send) else KeyboardOptions.Default,
+                    keyboardActions = if (chatMode) KeyboardActions(onSend = { deliver(text, clearInput = true) }) else KeyboardActions.Default,
+                    maxLines = if (chatMode) 4 else 10,
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(8.dp))
@@ -380,7 +389,7 @@ private fun MainScreen(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
                             .combinedClickable(
-                                onClick = { text = item },
+                                onClick = { text = if (chatMode) item.replace("\n", " ") else item },
                                 onLongClick = {
                                     presets = presets + item
                                     store.presets = presets
@@ -388,7 +397,7 @@ private fun MainScreen(
                                 },
                             ),
                     ) {
-                        Text(item, modifier = Modifier.padding(12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(summarize(item), modifier = Modifier.padding(12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 Text(
@@ -484,7 +493,7 @@ private fun PresetChip(
             .combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick),
     ) {
         Text(
-            if (editing) "✎ $text" else text,
+            if (editing) "✎ ${summarize(text)}" else summarize(text),
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             style = MaterialTheme.typography.bodyLarge,
             maxLines = 1,
@@ -512,10 +521,12 @@ private fun PresetDialog(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = value,
-                    onValueChange = { value = it.replace("\n", " ") },
+                    onValueChange = { value = it },
                     label = { Text("문구") },
-                    supportingText = { Text("/로 시작하면 채널 없이 그대로 보냅니다 (예: /readycheck)") },
-                    singleLine = true,
+                    supportingText = {
+                        Text("/로 시작하면 채널 없이 그대로 보냅니다 (예: /readycheck). 줄바꿈은 '대화창에 입력하기'를 끈 상태에서만 유지됩니다")
+                    },
+                    maxLines = 8,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (!isNew) {
@@ -589,4 +600,17 @@ private fun ConnectionDialog(
         confirmButton = { TextButton(onClick = { onSave(current) }, enabled = current.isComplete) { Text("저장") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("닫기") } },
     )
+}
+
+/** Normalizes line endings and trailing spaces; keeps line breaks (macro/search mode). */
+private fun normalizeMultiline(raw: String): String =
+    raw.replace("\r\n", "\n").replace('\r', '\n').lines().joinToString("\n") { it.trimEnd() }.trim()
+
+private fun lineCount(s: String): Int = s.count { it == '\n' } + 1
+
+/** One-line label for multi-line text: first line plus the number of lines. */
+private fun summarize(s: String): String {
+    val t = s.trim()
+    val n = lineCount(t)
+    return if (n <= 1) t else "${t.substringBefore('\n').trimEnd()} … (${n}줄)"
 }

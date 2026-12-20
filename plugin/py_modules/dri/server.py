@@ -1,7 +1,8 @@
 """Small LAN HTTP API that the Android app talks to.
 
   GET  /api/ping   -> {"ok": true, "app": ..., "version": ..., "auth": bool}
-  POST /api/send   -> body {"text": "...", "open": bool?, "send": bool?, "close": bool?}
+  POST /api/send   -> body {"text": "...", "open": bool?, "send": bool?, "close": bool?,
+                              "multiline": bool? (keep line breaks, e.g. macros)}
                       header "Authorization: Bearer <token>"
 
 Only private / link-local / loopback clients are accepted. Text is never logged.
@@ -33,7 +34,7 @@ def _allowed_client(host):
 
 class RemoteServer:
     def __init__(self, version, get_settings, inject):
-        """get_settings() -> dict; inject(text, open_chat, send, close) -> chars."""
+        """get_settings() -> dict; inject(text, open_chat, send, close, multiline) -> chars."""
         self.version = version
         self.get_settings = get_settings
         self.inject = inject
@@ -118,10 +119,11 @@ class RemoteServer:
                 open_chat = body.get("open", settings.get("open_chat", True))
                 send = body.get("send", settings.get("auto_send", True))
                 close = body.get("close")  # None -> plugin setting
+                multiline = bool(body.get("multiline", False))
                 record = {"time": time.time(), "client": self.client_address[0]}
                 try:
                     chars = server.inject(body.get("text"), bool(open_chat), bool(send),
-                                          None if close is None else bool(close))
+                                          None if close is None else bool(close), multiline)
                     record.update(ok=True, chars=chars)
                     server.last = record
                     self._reply(200, {"ok": True, "chars": chars})
